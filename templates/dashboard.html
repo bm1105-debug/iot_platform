@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ dashboard.name }}{% endblock %}
+
+{% block content %}
+<div class="row mb-3">
+    <div class="col-md-8">
+        <h2>{{ dashboard.name }}</h2>
+        <p class="text-muted">{{ dashboard.description }}</p>
+    </div>
+    <div class="col-md-4 text-end">
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addWidgetModal">
+            <i class="bi bi-plus-circle"></i> Add Widget
+        </button>
+    </div>
+</div>
+
+<!-- Widgets Grid -->
+<div class="row" id="widgets-container">
+    {% for widget in widgets %}
+    <div class="col-md-{{ widget.width }} mb-4">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">{{ widget.title }}</h5>
+                <button class="btn btn-sm btn-outline-secondary" onclick="refreshWidget({{ widget.id }})">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>
+            </div>
+            <div class="card-body">
+                <div id="widget-{{ widget.id }}" style="height: 300px;"></div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Fetch and render widget data
+async function loadWidget(widgetId) {
+    try {
+        const response = await fetch(`/api/widgets/${widgetId}/data/`);
+        const data = await response.json();
+        
+        // Create Plotly chart based on widget type
+        const plotDiv = document.getElementById(`widget-${widgetId}`);
+        
+        if (data.type === 'line') {
+            const trace = {
+                x: data.timestamps,
+                y: data.values,
+                type: 'scatter',
+                mode: 'lines+markers',
+                name: data.label,
+                line: { color: '#0d6efd' }
+            };
+            
+            const layout = {
+                title: data.title,
+                xaxis: { title: 'Time' },
+                yaxis: { title: data.unit },
+                margin: { t: 40, r: 20, b: 40, l: 50 }
+            };
+            
+            Plotly.newPlot(plotDiv, [trace], layout, { responsive: true });
+        } 
+        else if (data.type === 'gauge') {
+            const trace = {
+                type: "indicator",
+                mode: "gauge+number",
+                value: data.current_value,
+                gauge: {
+                    axis: { range: [null, data.max_value] },
+                    bar: { color: "#0d6efd" },
+                    steps: [
+                        { range: [0, data.max_value * 0.5], color: "lightgray" },
+                        { range: [data.max_value * 0.5, data.max_value * 0.8], color: "gray" }
+                    ],
+                    threshold: {
+                        line: { color: "red", width: 4 },
+                        thickness: 0.75,
+                        value: data.max_value * 0.9
+                    }
+                }
+            };
+            
+            const layout = {
+                margin: { t: 0, r: 20, b: 0, l: 20 },
+                height: 300
+            };
+            
+            Plotly.newPlot(plotDiv, [trace], layout, { responsive: true });
+        }
+    } catch (error) {
+        console.error('Error loading widget:', error);
+    }
+}
+
+// Load all widgets on page load
+document.addEventListener('DOMContentLoaded', () => {
+    {% for widget in widgets %}
+    loadWidget({{ widget.id }});
+    {% endfor %}
+    
+    // Auto-refresh every 30 seconds
+    setInterval(() => {
+        {% for widget in widgets %}
+        loadWidget({{ widget.id }});
+        {% endfor %}
+    }, 30000);
+});
+
+function refreshWidget(widgetId) {
+    loadWidget(widgetId);
+}
+</script>
+{% endblock %}
